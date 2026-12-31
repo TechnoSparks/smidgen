@@ -65,15 +65,27 @@ type SharedBuffer struct {
 	// Hash of the original buffer -- empty if fastdirty is on
 	origHash [md5.Size]byte
 
+	callbacksMu           sync.RWMutex
 	screenRedrawCallbacks []func()
+
+	// highlightMu serializes syntax highlighting work with buffer updates.
+	// UpdateRules holds it while setting up rules and transfers the lock to
+	// the background highlighting goroutine; MarkModified and ReloadFromBytes
+	// acquire it before touching highlighter state or replacing the lines.
+	highlightMu sync.Mutex
 }
 
 func (b *SharedBuffer) RegisterRedrawCallback(callback func()) {
+	b.callbacksMu.Lock()
+	defer b.callbacksMu.Unlock()
 	b.screenRedrawCallbacks = append(b.screenRedrawCallbacks, callback)
 }
 
 func (b *SharedBuffer) fireScreenRedrawCallbacks() {
-	for _, callback := range b.screenRedrawCallbacks {
+	b.callbacksMu.RLock()
+	callbacks := append([]func(){}, b.screenRedrawCallbacks...)
+	b.callbacksMu.RUnlock()
+	for _, callback := range callbacks {
 		callback()
 	}
 }
@@ -118,7 +130,8 @@ func (b *SharedBuffer) calcHash(out *[md5.Size]byte) {
 	if len(b.lines) > 0 {
 		h.Write(b.lines[0].data)
 
-		for _, l := range b.lines[1:] {
+		for i := 1; i < len(b.lines); i++ {
+			l := &b.lines[i]
 			if b.Endings == FFDos {
 				h.Write([]byte{'\r', '\n'})
 			} else {
@@ -139,6 +152,7 @@ func (b *SharedBuffer) MarkModified(start, end int) {
 	start = util.Clamp(start, 0, len(b.lines)-1)
 	end = util.Clamp(end, 0, len(b.lines)-1)
 
+	b.highlightMu.Lock()
 	if b.Settings["syntax"].(bool) && b.SyntaxDef != nil {
 		l := -1
 		for i := start; i <= end; i++ {
@@ -146,6 +160,7 @@ func (b *SharedBuffer) MarkModified(start, end int) {
 		}
 		b.Highlighter.HighlightMatches(b, start, l)
 	}
+	b.highlightMu.Unlock()
 
 	for i := start; i <= end; i++ {
 		b.LineArray.invalidateSearchMatches(i)
@@ -271,10 +286,6 @@ func NewBuffer(r io.Reader, size int64, path string) *Buffer {
 		b.Settings["fileformat"] = "dos"
 	}
 
-	b.UpdateRules()
-	// we know the filetype now, so update per-filetype settings
-	// config.UpdateFileTypeLocals(b.Settings, b.Settings["filetype"].(string))
-
 	b.AddCursor(NewCursor(b, b.StartCursor))
 	b.GetActiveCursor().Relocate()
 
@@ -288,6 +299,10 @@ func NewBuffer(r io.Reader, size int64, path string) *Buffer {
 			b.calcHash(&b.origHash)
 		}
 	}
+
+	b.UpdateRules()
+	// we know the filetype now, so update per-filetype settings
+	// config.UpdateFileTypeLocals(b.Settings, b.Settings["filetype"].(string))
 	return b
 }
 
@@ -568,9 +583,72 @@ func resolveIncludes(syndef *highlight.Def) {
 	highlight.ResolveIncludes(syndef, files)
 }
 
+// ReloadFromBytes replaces the buffer contents with raw file bytes using the
+// buffer's configured encoding. Undo/redo history and selections are reset and
+// the buffer is marked unmodified. Any in-flight highlighting is awaited before
+// the lines are replaced.
+func (b *Buffer) ReloadFromBytes(contents []byte) {
+	b.highlightMu.Lock()
+
+	var ff FileFormat = FFAuto
+	if len(contents) == 0 {
+		switch b.Settings["fileformat"] {
+		case "unix":
+			ff = FFUnix
+		case "dos":
+			ff = FFDos
+		}
+	}
+
+	enc := b.encoding
+	if enc == nil {
+		enc = unicode.UTF8
+	}
+	reader := bufio.NewReader(transform.NewReader(bytes.NewReader(contents), enc.NewDecoder()))
+	b.LineArray = NewLineArray(uint64(len(contents)), ff, reader)
+
+	switch b.Endings {
+	case FFUnix:
+		b.Settings["fileformat"] = "unix"
+	case FFDos:
+		b.Settings["fileformat"] = "dos"
+	default:
+		b.LineArray.Endings = FFUnix
+		b.Settings["fileformat"] = "unix"
+	}
+
+	b.HasSuggestions = false
+	b.UndoStack = new(TEStack)
+	b.RedoStack = new(TEStack)
+
+	b.DeselectCursors()
+	b.RelocateCursors()
+
+	b.updateRulesLocked()
+	if b.LinesNum() > 0 {
+		b.MarkModified(0, b.LinesNum()-1)
+	}
+	b.ClearModified()
+}
+
 // UpdateRules updates the syntax rules and filetype for this buffer
 // This is called when the colorscheme changes
 func (b *Buffer) UpdateRules() {
+	b.highlightMu.Lock()
+	b.updateRulesLocked()
+}
+
+// updateRulesLocked must be called with highlightMu held. It releases the lock
+// before returning, either directly or by transferring it to the background
+// highlighting goroutine.
+func (b *Buffer) updateRulesLocked() {
+	unlock := true
+	defer func() {
+		if unlock {
+			b.highlightMu.Unlock()
+		}
+	}()
+
 	ft := b.Settings["filetype"].(string)
 	if ft == "off" {
 		b.ClearMatches()
@@ -754,9 +832,12 @@ func (b *Buffer) UpdateRules() {
 	if b.SyntaxDef != nil {
 		b.Highlighter = highlight.NewHighlighter(b.SyntaxDef)
 		if b.Settings["syntax"].(bool) {
+			highlighter := b.Highlighter
+			unlock = false
 			go func() {
-				b.Highlighter.HighlightStates(b)
-				b.Highlighter.HighlightMatches(b, 0, b.End().Y)
+				highlighter.HighlightStates(b)
+				highlighter.HighlightMatches(b, 0, b.End().Y)
+				b.highlightMu.Unlock()
 				b.fireScreenRedrawCallbacks()
 			}()
 		}
