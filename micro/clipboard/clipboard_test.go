@@ -8,22 +8,13 @@ import (
 	"github.com/gdamore/tcell/v3"
 )
 
-type fakeTty struct {
-	tcell.Tty
-	written bytes.Buffer
-}
-
-func (f *fakeTty) Write(p []byte) (int, error) {
-	return f.written.Write(p)
-}
-
 type fakeScreen struct {
 	tcell.Screen
-	tty *fakeTty
+	clipboard bytes.Buffer
 }
 
-func (f fakeScreen) Tty() (tcell.Tty, bool) {
-	return f.tty, true
+func (f *fakeScreen) SetClipboard(data []byte) {
+	f.clipboard.Write(data)
 }
 
 type fakeNative struct {
@@ -33,10 +24,10 @@ type fakeNative struct {
 }
 
 // setUp resets the package state and installs a fake system clipboard and terminal.
-func setUp(t *testing.T, startMode string, nativeAvailable bool) (*fakeNative, *fakeTty) {
+func setUp(t *testing.T, startMode string, nativeAvailable bool) (*fakeNative, *fakeScreen) {
 	t.Helper()
 	native := &fakeNative{}
-	tty := &fakeTty{}
+	screen := &fakeScreen{}
 
 	savedRead, savedWrite := nativeReadAll, nativeWriteAll
 	savedMode, savedUseInternal, savedScreen := mode, useInternalClipboard, terminalScreen
@@ -62,8 +53,8 @@ func setUp(t *testing.T, startMode string, nativeAvailable bool) (*fakeNative, *
 	mode = startMode
 	useInternalClipboard = !nativeAvailable
 	internalClipboard = ""
-	SetScreen(fakeScreen{tty: tty})
-	return native, tty
+	SetScreen(screen)
+	return native, screen
 }
 
 func readAll(t *testing.T) string {
@@ -75,14 +66,13 @@ func readAll(t *testing.T) string {
 	return clip
 }
 
-func TestTerminalModeSendsOSC52(t *testing.T) {
-	native, tty := setUp(t, ModeTerminal, true)
+func TestTerminalModeUsesScreenClipboard(t *testing.T) {
+	native, screen := setUp(t, ModeTerminal, true)
 
 	ClipboardWriteAll("héllo\nworld")
 
-	want := "\x1b]52;c;aMOpbGxvCndvcmxk\a"
-	if got := tty.written.String(); got != want {
-		t.Errorf("tty got %q, want %q", got, want)
+	if got, want := screen.clipboard.String(), "héllo\nworld"; got != want {
+		t.Errorf("screen clipboard got %q, want %q", got, want)
 	}
 	if native.text != "" {
 		t.Errorf("system clipboard = %q, want it untouched", native.text)
@@ -92,36 +82,25 @@ func TestTerminalModeSendsOSC52(t *testing.T) {
 	}
 }
 
-type noTtyScreen struct {
-	tcell.Screen
-}
+func TestTerminalModeWithoutScreenKeepsCopy(t *testing.T) {
+	// No screen yet (before the first draw).
+	setUp(t, ModeTerminal, true)
+	SetScreen(nil)
 
-func (noTtyScreen) Tty() (tcell.Tty, bool) {
-	return nil, false
-}
+	ClipboardWriteAll("abc")
 
-func TestTerminalModeWithoutTerminalKeepsCopy(t *testing.T) {
-	// No screen yet (before the first draw), and a screen without a tty (e.g. the Windows console).
-	screens := []tcell.Screen{nil, noTtyScreen{}}
-	for _, screen := range screens {
-		setUp(t, ModeTerminal, true)
-		SetScreen(screen)
-
-		ClipboardWriteAll("abc")
-
-		if got := readAll(t); got != "abc" {
-			t.Errorf("screen %T: paste = %q, want %q", screen, got, "abc")
-		}
+	if got := readAll(t); got != "abc" {
+		t.Errorf("paste = %q, want %q", got, "abc")
 	}
 }
 
 func TestInternalModeStaysInside(t *testing.T) {
-	native, tty := setUp(t, ModeInternal, true)
+	native, screen := setUp(t, ModeInternal, true)
 
 	ClipboardWriteAll("abc")
 
-	if tty.written.Len() != 0 {
-		t.Errorf("tty got %q, want nothing", tty.written.String())
+	if screen.clipboard.Len() != 0 {
+		t.Errorf("tty got %q, want nothing", screen.clipboard.String())
 	}
 	if native.text != "" {
 		t.Errorf("system clipboard = %q, want it untouched", native.text)
@@ -132,14 +111,14 @@ func TestInternalModeStaysInside(t *testing.T) {
 }
 
 func TestExternalModeUsesSystemClipboard(t *testing.T) {
-	native, tty := setUp(t, ModeExternal, true)
+	native, screen := setUp(t, ModeExternal, true)
 
 	ClipboardWriteAll("abc")
 	if native.text != "abc" {
 		t.Errorf("system clipboard = %q, want %q", native.text, "abc")
 	}
-	if tty.written.Len() != 0 {
-		t.Errorf("tty got %q, want nothing", tty.written.String())
+	if screen.clipboard.Len() != 0 {
+		t.Errorf("tty got %q, want nothing", screen.clipboard.String())
 	}
 
 	native.text = "from another app"
@@ -189,12 +168,12 @@ func TestExternalModeSuccessfulCopyClearsFallback(t *testing.T) {
 }
 
 func TestExternalModeWithoutDisplayUsesInternal(t *testing.T) {
-	native, tty := setUp(t, ModeExternal, false)
+	native, screen := setUp(t, ModeExternal, false)
 
 	ClipboardWriteAll("abc")
 
-	if native.text != "" || tty.written.Len() != 0 {
-		t.Errorf("system clipboard = %q, tty = %q; want both untouched", native.text, tty.written.String())
+	if native.text != "" || screen.clipboard.Len() != 0 {
+		t.Errorf("system clipboard = %q, screen clipboard = %q; want both untouched", native.text, screen.clipboard.String())
 	}
 	if got := readAll(t); got != "abc" {
 		t.Errorf("paste = %q, want %q", got, "abc")

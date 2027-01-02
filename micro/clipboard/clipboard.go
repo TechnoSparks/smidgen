@@ -1,7 +1,6 @@
 package clipboard
 
 import (
-	"encoding/base64"
 	"os"
 	"runtime"
 	"slices"
@@ -62,18 +61,13 @@ func SetScreen(s tcell.Screen) {
 	terminalScreen = s
 }
 
-// writeTerminalClipboard sends s to the terminal clipboard with OSC 52.
-// It writes to the tty directly because tcell only sends OSC 52 for
-// xterm-like TERM values, which leaves out tmux, screen and kitty.
+// writeTerminalClipboard sends s to the terminal clipboard via tcell's OSC 52
+// support.
 func writeTerminalClipboard(s string) {
 	if terminalScreen == nil {
 		return
 	}
-	tty, ok := terminalScreen.Tty()
-	if !ok {
-		return
-	}
-	tty.Write([]byte("\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte(s)) + "\a"))
+	terminalScreen.SetClipboard([]byte(s))
 }
 
 func ClipboardReadAll() (string, error) {

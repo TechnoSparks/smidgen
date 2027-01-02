@@ -33,6 +33,7 @@ type KeyEvent struct {
 	code tcell.Key
 	mod  tcell.ModMask
 	r    rune
+	str  string
 	any  bool
 }
 
@@ -50,7 +51,8 @@ func keyEvent(e *tcell.EventKey) KeyEvent {
 		mod:  metaToAlt(e.Modifiers()),
 	}
 	if e.Key() == tcell.KeyRune {
-		for _, r := range e.Str() {
+		ke.str = e.Str()
+		for _, r := range ke.str {
 			ke.r = r
 			break
 		}
@@ -80,7 +82,11 @@ func (k KeyEvent) Name() string {
 	ok := false
 	if s, ok = tcell.KeyNames[k.code]; !ok {
 		if k.code == tcell.KeyRune {
-			s = string(k.r)
+			if k.str != "" {
+				s = k.str
+			} else {
+				s = string(k.r)
+			}
 		} else {
 			s = fmt.Sprintf("Key[%d]", k.code)
 		}

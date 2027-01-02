@@ -261,10 +261,7 @@ func (h *BufPane) HandleEvent(event tcell.Event, takeFocus func()) {
 
 		done := h.DoKeyEvent(ke, takeFocus)
 		if !done && e.Key() == tcell.KeyRune {
-			for _, r := range e.Str() {
-				h.DoRuneInsert(r)
-				break
-			}
+			h.DoRuneInsertString(e.Str())
 		}
 	case *tcell.EventMouse:
 		if e.Buttons() != tcell.ButtonNone {
@@ -386,9 +383,17 @@ func (h *BufPane) DoMouseEvent(e MouseEvent, te *tcell.EventMouse, takeFocus fun
 // DoRuneInsert inserts a given rune into the current buffer
 // (possibly multiple times for multiple cursors)
 func (h *BufPane) DoRuneInsert(r rune) {
+	h.DoRuneInsertString(string(r))
+}
+
+// DoRuneInsertString inserts a key event's text (which may be a multi-rune
+// grapheme cluster) into the current buffer for every cursor.
+func (h *BufPane) DoRuneInsertString(text string) {
+	if text == "" {
+		return
+	}
 	cursors := h.Buf.GetCursors()
 	for _, c := range cursors {
-		// Insert a character
 		h.Buf.SetCurCursor(c.Num)
 		h.Cursor = c
 		if c.HasSelection() {
@@ -399,9 +404,9 @@ func (h *BufPane) DoRuneInsert(r rune) {
 		if h.Buf.OverwriteMode {
 			next := c.Loc
 			next.X++
-			h.Buf.Replace(c.Loc, next, string(r))
+			h.Buf.Replace(c.Loc, next, text)
 		} else {
-			h.Buf.Insert(c.Loc, string(r))
+			h.Buf.Insert(c.Loc, text)
 		}
 		h.Relocate()
 	}

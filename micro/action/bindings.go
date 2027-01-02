@@ -123,6 +123,16 @@ modSearch:
 				mod:  modifiers,
 			}, true
 		}
+		// tcell v3 delivers these as rune events with ModCtrl rather than
+		// separate key codes.
+		if r, ok := ctrlRuneKeys[k]; ok {
+			return KeyEvent{
+				code: tcell.KeyRune,
+				mod:  modifiers,
+				r:    r,
+				str:  string(r),
+			}, true
+		}
 	}
 
 	// See if we can find the key in bindingKeys
@@ -156,6 +166,7 @@ modSearch:
 			code: tcell.KeyRune,
 			mod:  modifiers,
 			r:    rune(k[0]),
+			str:  k,
 		}, true
 	}
 
@@ -206,6 +217,15 @@ var mouseEvents = map[string]tcell.ButtonMask{
 	"MouseWheelDown":  tcell.WheelDown,
 	"MouseWheelLeft":  tcell.WheelLeft,
 	"MouseWheelRight": tcell.WheelRight,
+}
+
+var ctrlRuneKeys = map[string]rune{
+	"Space":      ' ',
+	"LeftSq":     '[',
+	"Backslash":  '\\',
+	"RightSq":    ']',
+	"Carat":      '^',
+	"Underscore": '_',
 }
 
 var keyEvents = map[string]tcell.Key{
