@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gdamore/tcell/v2"
+	"github.com/gdamore/tcell/v3"
 )
 
 const userColorschemeText = `color-link default "#112233,#445566"
@@ -33,7 +33,7 @@ func setUpUserColorschemes(t *testing.T, files map[string]string) string {
 }
 
 func defaultBackground(colorscheme Colorscheme) tcell.Color {
-	_, bg, _ := colorscheme.GetColor("default").Decompose()
+	bg := colorscheme.GetColor("default").GetBackground()
 	return bg
 }
 
@@ -199,7 +199,7 @@ func TestLoadColorschemeWithProblems(t *testing.T) {
 			if got, want := defaultBackground(colorscheme), tcell.GetColor("#445566"); got != want {
 				t.Errorf("mixed file background = %v, want %v", got, want)
 			}
-			if fg, _, _ := colorscheme.GetColor("comment").Decompose(); fg != tcell.GetColor("#ff0000") {
+			if fg := colorscheme.GetColor("comment").GetForeground(); fg != tcell.GetColor("#ff0000") {
 				t.Errorf("mixed file comment colour = %v, want #ff0000", fg)
 			}
 		}

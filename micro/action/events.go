@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gdamore/tcell/v2"
+	"github.com/gdamore/tcell/v3"
 )
 
 type Event interface {
@@ -50,7 +50,10 @@ func keyEvent(e *tcell.EventKey) KeyEvent {
 		mod:  metaToAlt(e.Modifiers()),
 	}
 	if e.Key() == tcell.KeyRune {
-		ke.r = e.Rune()
+		for _, r := range e.Str() {
+			ke.r = r
+			break
+		}
 	}
 	return ke
 }

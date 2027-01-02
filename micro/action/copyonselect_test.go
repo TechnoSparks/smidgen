@@ -3,7 +3,7 @@ package action
 import (
 	"testing"
 
-	"github.com/gdamore/tcell/v2"
+	"github.com/gdamore/tcell/v3"
 	"github.com/sedwards2009/smidgen/micro/buffer"
 	"github.com/sedwards2009/smidgen/micro/clipboard"
 )

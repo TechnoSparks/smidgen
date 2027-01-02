@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"slices"
 
-	"github.com/gdamore/tcell/v2"
+	"github.com/gdamore/tcell/v3"
 )
 
 // Clipboard modes, as in micro's "clipboard" option.

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gdamore/tcell/v2"
+	"github.com/gdamore/tcell/v3"
 )
 
 // Colorscheme is a map from string to style -- it represents a colorscheme
@@ -154,20 +154,20 @@ func StringToStyle(str string, defaultStyle tcell.Style) tcell.Style {
 	var fgColor, bgColor tcell.Color
 	var ok bool
 	if fg == "" {
-		fgColor, _, _ = defaultStyle.Decompose()
+		fgColor = defaultStyle.GetForeground()
 	} else {
 		fgColor, ok = StringToColor(fg)
 		if !ok {
-			fgColor, _, _ = defaultStyle.Decompose()
+			fgColor = defaultStyle.GetForeground()
 		}
 
 	}
 	if bg == "" {
-		_, bgColor, _ = defaultStyle.Decompose()
+		bgColor = defaultStyle.GetBackground()
 	} else {
 		bgColor, ok = StringToColor(bg)
 		if !ok {
-			_, bgColor, _ = defaultStyle.Decompose()
+			bgColor = defaultStyle.GetBackground()
 		}
 	}
 

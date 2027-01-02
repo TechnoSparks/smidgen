@@ -4,7 +4,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/gdamore/tcell/v2"
+	"github.com/gdamore/tcell/v3"
 	"github.com/sedwards2009/smidgen/micro/buffer"
 	"github.com/sedwards2009/smidgen/micro/display"
 	"github.com/sedwards2009/smidgen/micro/util"
@@ -261,7 +261,10 @@ func (h *BufPane) HandleEvent(event tcell.Event, takeFocus func()) {
 
 		done := h.DoKeyEvent(ke, takeFocus)
 		if !done && e.Key() == tcell.KeyRune {
-			h.DoRuneInsert(e.Rune())
+			for _, r := range e.Str() {
+				h.DoRuneInsert(r)
+				break
+			}
 		}
 	case *tcell.EventMouse:
 		if e.Buttons() != tcell.ButtonNone {

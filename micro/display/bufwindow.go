@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gdamore/tcell/v2"
+	"github.com/gdamore/tcell/v3"
 	runewidth "github.com/mattn/go-runewidth"
 	"github.com/sedwards2009/smidgen/micro/buffer"
 	"github.com/sedwards2009/smidgen/micro/config"
@@ -263,7 +263,7 @@ func (w *BufWindow) drawDiffGutter(screen tcell.Screen, backgroundStyle tcell.St
 
 	style := backgroundStyle
 	if s, ok := w.Colorscheme[styleName]; ok {
-		foreground, _, _ := s.Decompose()
+		foreground := s.GetForeground()
 		style = style.Foreground(foreground)
 	}
 
@@ -327,7 +327,12 @@ func (w *BufWindow) showCursor(screen tcell.Screen, hasFocus bool, x, y int, mai
 // reset previous locations of the cursor
 // Fake cursors are also necessary to display multiple cursors
 func (w *BufWindow) showFakeCursorMulti(screen tcell.Screen, x int, y int) {
-	r, _, _, _ := screen.GetContent(x, y)
+	str, _, _ := screen.Get(x, y)
+	runes := []rune(str)
+	var r rune
+	if len(runes) > 0 {
+		r = runes[0]
+	}
 	screen.SetContent(x, y, r, nil, w.Colorscheme.GetDefault().Reverse(true))
 }
 
@@ -533,7 +538,7 @@ func (w *BufWindow) displayBuffer(screen tcell.Screen, hasFocus bool) {
 			}
 
 			if s, ok := w.Colorscheme["indent-char"]; ok {
-				fg, _, _ := s.Decompose()
+				fg := s.GetForeground()
 				style = style.Foreground(fg)
 			}
 
@@ -541,11 +546,11 @@ func (w *BufWindow) displayBuffer(screen tcell.Screen, hasFocus bool) {
 			if b.Settings["hltaberrors"].(bool) && bloc.X < leadingwsEnd {
 				if s, ok := w.Colorscheme["tab-error"]; ok {
 					if b.Settings["tabstospaces"].(bool) && r == '\t' {
-						fg, _, _ := s.Decompose()
+						fg := s.GetForeground()
 						style = style.Background(fg)
 						preservebg = true
 					} else if !b.Settings["tabstospaces"].(bool) && r == ' ' {
-						fg, _, _ := s.Decompose()
+						fg := s.GetForeground()
 						style = style.Background(fg)
 						preservebg = true
 					}
@@ -563,7 +568,7 @@ func (w *BufWindow) displayBuffer(screen tcell.Screen, hasFocus bool) {
 							}
 						}
 						if hl {
-							fg, _, _ := s.Decompose()
+							fg := s.GetForeground()
 							style = style.Background(fg)
 							preservebg = true
 						}
@@ -594,8 +599,8 @@ func (w *BufWindow) displayBuffer(screen tcell.Screen, hasFocus bool) {
 					}
 				}
 
-				_, origBg, _ := style.Decompose()
-				_, defBg, _ := w.Colorscheme.GetDefault().Decompose()
+				origBg := style.GetBackground()
+				defBg := w.Colorscheme.GetDefault().GetBackground()
 
 				// syntax or hlsearch highlighting with non-default background takes precedence
 				// over cursor-line and color-column
@@ -618,7 +623,7 @@ func (w *BufWindow) displayBuffer(screen tcell.Screen, hasFocus bool) {
 					if b.Settings["cursorline"].(bool) && hasFocus && !preservebg &&
 						!c.HasSelection() && c.Y == bloc.Y {
 						if s, ok := w.Colorscheme["cursor-line"]; ok {
-							fg, _, _ := s.Decompose()
+							fg := s.GetForeground()
 							style = style.Background(fg)
 						}
 					}
@@ -626,7 +631,7 @@ func (w *BufWindow) displayBuffer(screen tcell.Screen, hasFocus bool) {
 
 				if s, ok := w.Colorscheme["color-column"]; ok {
 					if colorcolumn != 0 && vloc.X-w.gutterOffset+w.StartCol == colorcolumn && !preservebg {
-						fg, _, _ := s.Decompose()
+						fg := s.GetForeground()
 						style = style.Background(fg)
 					}
 				}
@@ -767,7 +772,7 @@ func (w *BufWindow) displayBuffer(screen tcell.Screen, hasFocus bool) {
 			if b.Settings["cursorline"].(bool) && hasFocus &&
 				!c.HasSelection() && c.Y == bloc.Y {
 				if s, ok := w.Colorscheme["cursor-line"]; ok {
-					fg, _, _ := s.Decompose()
+					fg := s.GetForeground()
 					style = style.Background(fg)
 				}
 			}
@@ -776,7 +781,7 @@ func (w *BufWindow) displayBuffer(screen tcell.Screen, hasFocus bool) {
 			curStyle := style
 			if s, ok := w.Colorscheme["color-column"]; ok {
 				if colorcolumn != 0 && i-w.gutterOffset+w.StartCol == colorcolumn {
-					fg, _, _ := s.Decompose()
+					fg := s.GetForeground()
 					curStyle = style.Background(fg)
 				}
 			}

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/gdamore/tcell/v2"
+	"github.com/gdamore/tcell/v3"
 )
 
 type fakeTty struct {
